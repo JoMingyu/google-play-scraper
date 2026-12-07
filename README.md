@@ -402,6 +402,8 @@ Result of `print(result)`:
 ```
 
 ## Changes
+
+See [CHANGELOG.md](CHANGELOG.md) for release changes.
 Change logs are here : [CHANGELOG.md](CHANGELOG.md)
 
 
