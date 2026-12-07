@@ -81,7 +81,7 @@ def reviews(
     filter_score_with: int = None,
     filter_device_with: int = None,
     continuation_token: _ContinuationToken = None,
-    timeout: float = DEFAULT_TIMEOUT,
+    timeout: Optional[float] = DEFAULT_TIMEOUT,
 ) -> Tuple[List[dict], _ContinuationToken]:
     sort = sort.value
 
@@ -160,7 +160,13 @@ def reviews(
     )
 
 
-def reviews_all(app_id: str, sleep_milliseconds: int = 0, **kwargs) -> list:
+def reviews_all(
+    app_id: str,
+    sleep_milliseconds: int = 0,
+    *,
+    timeout: Optional[float] = DEFAULT_TIMEOUT,
+    **kwargs
+) -> list:
     kwargs.pop("count", None)
     kwargs.pop("continuation_token", None)
 
@@ -174,6 +180,7 @@ def reviews_all(app_id: str, sleep_milliseconds: int = 0, **kwargs) -> list:
                 app_id,
                 count=MAX_COUNT_EACH_FETCH,
                 continuation_token=continuation_token,
+                timeout=timeout,
                 **kwargs
             )
         except ReviewPageError as exc:

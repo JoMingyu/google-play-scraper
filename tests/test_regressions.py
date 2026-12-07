@@ -2,8 +2,8 @@ import json
 from unittest import TestCase
 from unittest.mock import patch
 
-from google_play_scraper import reviews, reviews_all, search
-from google_play_scraper.exceptions import ReviewPageError
+from google_play_scraper import app, permissions, reviews, reviews_all, search
+from google_play_scraper.exceptions import NotFoundError, ReviewPageError
 
 
 class SearchTests(TestCase):
@@ -78,3 +78,38 @@ class ReviewTests(TestCase):
         rows, end = reviews("example", continuation_token=error.continuation_token)
         self.assertEqual(rows, [])
         self.assertIsNone(end.token)
+
+
+class RequestTimeoutTests(TestCase):
+    def test_get_lookups_keep_override_on_fallback(self):
+        for endpoint in ("app", "search"):
+            lookup = {"app": app, "search": search}[endpoint]
+            with self.subTest(endpoint=endpoint), patch(
+                "google_play_scraper.features.{}.get".format(endpoint),
+                side_effect=[NotFoundError(), ""],
+            ) as get:
+                lookup("example", timeout=2.5)
+                self.assertEqual(
+                    [call[1]["timeout"] for call in get.call_args_list], [2.5, 2.5]
+                )
+
+    @patch("google_play_scraper.features.permissions.post")
+    def test_permissions_forwards_override(self, post):
+        post.return_value = ")]}'\n\n" + json.dumps([[None, None, "[]"]])
+        self.assertEqual(permissions("example", timeout=2.5), {})
+        self.assertEqual(post.call_args[1]["timeout"], 2.5)
+
+    @patch("google_play_scraper.features.reviews.post")
+    def test_reviews_all_forwards_override_to_every_page(self, post):
+        first = json.dumps([[["review-1"]], [None, "next"]])
+        post.side_effect = [
+            ")]}'\n\n" + json.dumps([[None, None, payload]])
+            for payload in (first, "[]")
+        ]
+        self.assertEqual(
+            [row["reviewId"] for row in reviews_all("example", timeout=2.5)],
+            ["review-1"],
+        )
+        self.assertEqual(
+            [call[1]["timeout"] for call in post.call_args_list], [2.5, 2.5]
+        )
