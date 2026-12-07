@@ -43,6 +43,10 @@ def parse_dom(dom: str, app_id: str, url: str) -> Dict[str, Any]:
         else:
             result[k] = content
 
+    if not result["developerAddress"]:
+        result["developerAddress"] = (
+            ElementSpecs.DeveloperContactAddress.extract_content(dataset)
+        )
     result["appId"] = app_id
     result["url"] = url
 
