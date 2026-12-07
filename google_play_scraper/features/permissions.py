@@ -1,18 +1,25 @@
 import json
-from typing import Dict
+from typing import Dict, Optional
 
 from google_play_scraper.constants.element import ElementSpecs
 from google_play_scraper.constants.regex import Regex
 from google_play_scraper.constants.request import Formats
 from google_play_scraper.exceptions import GooglePlayScraperException, NotFoundError
-from google_play_scraper.utils.request import post
+from google_play_scraper.utils.request import DEFAULT_TIMEOUT, post
 
 
-def permissions(app_id: str, lang: str = "en", country: str = "us") -> Dict[str, list]:
+def permissions(
+    app_id: str,
+    lang: str = "en",
+    country: str = "us",
+    *,
+    timeout: Optional[float] = DEFAULT_TIMEOUT,
+) -> Dict[str, list]:
     dom = post(
         Formats.Permissions.build(lang=lang, country=country),
         Formats.Permissions.build_body(app_id),
         {"content-type": "application/x-www-form-urlencoded"},
+        timeout=timeout,
     )
 
     matches = json.loads(Regex.PERMISSIONS.findall(dom)[0])
