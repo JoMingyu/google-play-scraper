@@ -7,7 +7,7 @@ from google_play_scraper.exceptions import NotFoundError, ReviewPageError
 
 
 class SearchTests(TestCase):
-    def run_search(self, sections):
+    def run_search(self, sections, n_hits=2):
         data = json.dumps([[None, sections]])
         html = (
             "AF_initDataCallback({key: 'ds:4', data:"
@@ -15,7 +15,7 @@ class SearchTests(TestCase):
             + ", sideChannel: {}});</script>"
         )
         with patch("google_play_scraper.features.search.get", return_value=html):
-            return search("example", n_hits=2)
+            return search("example", n_hits=n_hits)
 
     def test_empty_and_null_sections(self):
         self.assertEqual(self.run_search([[None] * 24]), [])
@@ -30,6 +30,23 @@ class SearchTests(TestCase):
             [(row["appId"], row["title"]) for row in rows],
             [("com.example.first", "Example")],
         )
+
+    def test_featured_result_counts_toward_limit(self):
+        featured_card = [None] * 11 + [[["org.example.featured"]]]
+        featured_section = [None] * 23 + [[None] * 16 + [featured_card]]
+        regular_cards = [
+            [[[app_id]]] for app_id in ("org.example.one", "org.example.two")
+        ]
+        regular_section = [None] * 22 + [[regular_cards]]
+        sections = [featured_section, regular_section]
+
+        for n_hits, expected in (
+            (2, ["org.example.featured", "org.example.one"]),
+            (3, ["org.example.featured", "org.example.one", "org.example.two"]),
+        ):
+            with self.subTest(n_hits=n_hits):
+                rows = self.run_search(sections, n_hits=n_hits)
+                self.assertEqual([row["appId"] for row in rows], expected)
 
     def test_featured_card_after_empty_section(self):
         details = [None] * 42
