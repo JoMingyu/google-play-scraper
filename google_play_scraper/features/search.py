@@ -1,6 +1,7 @@
 import json
+from itertools import chain
 from typing import Any, Dict, List
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 from google_play_scraper.constants.element import ElementSpecs
 from google_play_scraper.constants.regex import Regex
@@ -37,57 +38,48 @@ def search(
 
             dataset[key] = value
 
-    try:
-        top_result = dataset["ds:4"][0][1][0][23][16]
-    except IndexError:
-        top_result = None
-    
-    # Try to get appId for top result
-    top_app_id = None
-    if top_result:
-        try:
-            # AppId is in the last element of the array, in a dict with key "12"
-            if isinstance(top_result, list) and len(top_result) > 3:
-                last_elem = top_result[3]
-                if isinstance(last_elem, dict) and "12" in last_elem:
-                    top_app_id = last_elem["12"][0][0]
-        except (IndexError, KeyError, TypeError):
-            try:
-                # Try alternative path for older structure
-                top_app_id = top_result[11][0][0]
-            except (IndexError, KeyError, TypeError):
-                pass
-
-    success = False
-    # different idx for different countries and languages
-    for idx in range(len(dataset["ds:4"][0][1])):
-        try:
-            dataset = dataset["ds:4"][0][1][idx][22][0]
-            success = True
-        except Exception:
-            pass
-    if not success:
+    blocks = dataset.get("ds:4")
+    if not blocks or not blocks[0] or len(blocks[0]) < 2:
         return []
+    sections = blocks[0][1] or []
+    featured = []
+    regular = []
+    for section in sections:
+        if not isinstance(section, list):
+            continue
+        if len(section) > 23 and section[23] and len(section[23]) > 16:
+            card = section[23][16]
+            if card:
+                row = {
+                    k: spec.extract_content(card)
+                    for k, spec in ElementSpecs.SearchResultOnTop.items()
+                }
+                if not row["appId"]:
+                    link = ElementSpecs.SearchDetailLink.extract_content(card)
+                    if link:
+                        row["appId"] = parse_qs(urlsplit(link).query).get("id", [None])[
+                            0
+                        ]
+                if row["appId"]:
+                    featured.append(row)
+        if len(section) > 22 and section[22]:
+            regular.extend(section[22][0] or [])
 
-    n_apps = min(len(dataset), n_hits)
-
-    search_results = []
-    if top_result:
-        top_app = {}
-        for k, spec in ElementSpecs.SearchResultOnTop.items():
-            if k == "appId" and top_app_id:
-                top_app[k] = top_app_id
-            else:
-                content = spec.extract_content(top_result)
-                top_app[k] = content
-        search_results.append(top_app)
-
-    for app_idx in range(n_apps - len(search_results)):
-        app = {}
-        for k, spec in ElementSpecs.SearchResult.items():
-            content = spec.extract_content(dataset[app_idx])
-            app[k] = content
-
-        search_results.append(app)
-
-    return search_results
+    results = []
+    seen = set()
+    for row in chain(
+        featured,
+        (
+            {
+                k: spec.extract_content(card)
+                for k, spec in ElementSpecs.SearchResult.items()
+            }
+            for card in regular
+        ),
+    ):
+        if row["appId"] and row["appId"] not in seen:
+            results.append(row)
+            seen.add(row["appId"])
+            if len(results) == n_hits:
+                break
+    return results

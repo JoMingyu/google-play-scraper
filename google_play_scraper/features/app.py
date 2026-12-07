@@ -8,16 +8,14 @@ from google_play_scraper.exceptions import NotFoundError
 from google_play_scraper.utils.request import get
 
 
-def app(
-    app_id: str, lang: str = "en", country: str = "us", timeout: int | None = None
-) -> Dict[str, Any]:
+def app(app_id: str, lang: str = "en", country: str = "us") -> Dict[str, Any]:
     url = Formats.Detail.build(app_id=app_id, lang=lang, country=country)
 
     try:
-        dom = get(url, timeout=timeout)
+        dom = get(url)
     except NotFoundError:
         url = Formats.Detail.fallback_build(app_id=app_id, lang=lang)
-        dom = get(url, timeout=timeout)
+        dom = get(url)
     return parse_dom(dom=dom, app_id=app_id, url=url)
 
 
@@ -45,6 +43,10 @@ def parse_dom(dom: str, app_id: str, url: str) -> Dict[str, Any]:
         else:
             result[k] = content
 
+    if not result["developerAddress"]:
+        result["developerAddress"] = (
+            ElementSpecs.DeveloperContactAddress.extract_content(dataset)
+        )
     result["appId"] = app_id
     result["url"] = url
 
