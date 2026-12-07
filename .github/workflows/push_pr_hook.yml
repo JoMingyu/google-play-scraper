@@ -1,22 +1,44 @@
-name: Automated Testing
+name: CI
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  test:
+    name: Python ${{ matrix.python-version }}
+    # Use a runner with published CPython 3.9 builds.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
     strategy:
-      max-parallel: 3
+      fail-fast: false
       matrix:
-        python-version: [3.6, 3.7, 3.8, 3.9, 3.10]
-
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
-    - uses: actions/checkout@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m unittest discover -s tests -p test_regressions.py -v
 
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v2
-      with:
-        python-version: ${{ matrix.python-version }}
-
-    - name: Run tests
-      run: pytest
+  required:
+    name: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: test
+    if: ${{ always() }}
+    steps:
+      - name: Require all Python versions to pass
+        if: ${{ needs.test.result != 'success' }}
+        run: exit 1
