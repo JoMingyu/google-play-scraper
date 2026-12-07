@@ -194,6 +194,9 @@ class ElementSpecs:
         None, [2], lambda container: sorted([item[1] for item in container])
     )
 
+    DeveloperContactAddress = ElementSpec(5, [1, 2, 69, 4, 2, 0])
+    SearchDetailLink = ElementSpec(None, [2, 41, 0, 2])
+
     SearchResultOnTop = {
         "appId": ElementSpec(None, [11, 0, 0]),
         "icon": ElementSpec(None, [2, 95, 0, 3, 2]),

@@ -403,3 +403,13 @@ Result of `print(result)`:
 
 ## Changes
 Change logs are here : [CHANGELOG.md](CHANGELOG.md)
+
+
+### Review request failures
+
+`reviews()` and `reviews_all()` accept a `timeout` in seconds (default 30)
+for each socket operation. A request may be retried. If the first page fails,
+the error propagates. If a later page fails after rows have been collected,
+`google_play_scraper.exceptions.ReviewPageError` exposes those rows as
+`exc.reviews` and the cursor for the failed page as `exc.continuation_token`.
+Pass that cursor to `reviews()` to resume.

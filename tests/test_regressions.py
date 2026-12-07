@@ -1,0 +1,52 @@
+import json
+from unittest import TestCase
+from unittest.mock import patch
+
+from google_play_scraper import reviews, reviews_all, search
+from google_play_scraper.exceptions import ReviewPageError
+
+
+class SearchTests(TestCase):
+    def run_search(self, sections):
+        data = json.dumps([[None, sections]])
+        html = (
+            "AF_initDataCallback({key: 'ds:4', data:"
+            + data
+            + ", sideChannel: {}});</script>"
+        )
+        with patch("google_play_scraper.features.search.get", return_value=html):
+            return search("example", n_hits=2)
+
+    def test_empty_and_null_sections(self):
+        self.assertEqual(self.run_search([[None] * 24]), [])
+
+    def test_featured_card_after_empty_section(self):
+        details = [None] * 42
+        details[0] = ["Example"]
+        details[41] = [[None, None, "/store/apps/details?id=org.example"]]
+        featured = [None] * 23 + [[None] * 16 + [[None, None, details]]]
+        rows = self.run_search([[None] * 24, featured])
+        self.assertEqual(
+            [(r["appId"], r["title"]) for r in rows], [("org.example", "Example")]
+        )
+
+
+class ReviewTests(TestCase):
+    @patch("google_play_scraper.features.reviews._fetch_review_items")
+    def test_first_page_failure(self, fetch):
+        fetch.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            reviews("example", timeout=2)
+        self.assertEqual(fetch.call_args[1]["timeout"], 2)
+
+    @patch("google_play_scraper.features.reviews._fetch_review_items")
+    def test_partial_page_can_resume(self, fetch):
+        fetch.side_effect = [([["review-1"]], "next"), TimeoutError(), ([], None)]
+        with self.assertRaises(ReviewPageError) as raised:
+            reviews_all("example")
+        error = raised.exception
+        self.assertEqual([r["reviewId"] for r in error.reviews], ["review-1"])
+        self.assertEqual(error.continuation_token.token, "next")
+        rows, end = reviews("example", continuation_token=error.continuation_token)
+        self.assertEqual(rows, [])
+        self.assertIsNone(end.token)

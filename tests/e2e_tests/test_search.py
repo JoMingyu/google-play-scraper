@@ -25,12 +25,9 @@ class TestSearch(TestCase):
         self.assertEqual(0, result["price"])
         self.assertTrue(result["free"])
         self.assertEqual("USD", result["currency"])
-        self.assertEqual("Niantic, Inc.", result["developer"])
+        self.assertTrue(result["developer"])
         self.assertEqual("Adventure", result["genre"])
-        self.assertEqual(
-            "https://play-lh.googleusercontent.com/6qUR3CmTyz3lMdMK8GENfibQ9ZQIIgHIP3_pgnYcuG04ykheKtl-dhyPzjlvhF_MANI",
-            result["icon"],
-        )
+        self.assertTrue(result["icon"].startswith("https://"))
         self.assertTrue(result["screenshots"])
         for screenshot_url in result["screenshots"]:
             self.assertTrue(

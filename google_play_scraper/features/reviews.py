@@ -6,7 +6,8 @@ from google_play_scraper import Sort
 from google_play_scraper.constants.element import ElementSpecs
 from google_play_scraper.constants.regex import Regex
 from google_play_scraper.constants.request import Formats
-from google_play_scraper.utils.request import post
+from google_play_scraper.exceptions import GooglePlayScraperException, ReviewPageError
+from google_play_scraper.utils.request import DEFAULT_TIMEOUT, post
 
 MAX_COUNT_EACH_FETCH = 4500
 
@@ -42,6 +43,7 @@ def _fetch_review_items(
     filter_score_with: Optional[int],
     filter_device_with: Optional[int],
     pagination_token: Optional[str],
+    timeout=DEFAULT_TIMEOUT,
 ):
     dom = post(
         url,
@@ -54,17 +56,20 @@ def _fetch_review_items(
             pagination_token,
         ),
         {"content-type": "application/x-www-form-urlencoded"},
+        timeout=timeout,
     )
     match = json.loads(Regex.REVIEWS.findall(dom)[0])
-    try:
-        token = json.loads(match[0][2])[-2][-1]
-    except:
-        token = None
-
-    results = json.loads(match[0][2])
-    if len(results) == 0 or len(results[0]) == 0:
-        return [], token
-    return results[0], token
+    frame = match[0]
+    if frame[2] is None:
+        if pagination_token and len(frame) > 5 and frame[5] == [3]:
+            return [], None
+        raise GooglePlayScraperException("Missing review response")
+    page = json.loads(frame[2])
+    if not page or not page[0]:
+        return [], None
+    cursor = page[1] if len(page) > 1 else None
+    token = cursor[-1] if cursor else None
+    return page[0], token if isinstance(token, str) and token else None
 
 
 def reviews(
@@ -76,6 +81,7 @@ def reviews(
     filter_score_with: int = None,
     filter_device_with: int = None,
     continuation_token: _ContinuationToken = None,
+    timeout: float = DEFAULT_TIMEOUT,
 ) -> Tuple[List[dict], _ContinuationToken]:
     sort = sort.value
 
@@ -104,14 +110,14 @@ def reviews(
     result = []
 
     while True:
-        if _fetch_count == 0:
+        if _fetch_count <= 0:
             break
 
         if _fetch_count > MAX_COUNT_EACH_FETCH:
             _fetch_count = MAX_COUNT_EACH_FETCH
 
         try:
-            review_items, token = _fetch_review_items(
+            review_items, next_token = _fetch_review_items(
                 url,
                 app_id,
                 sort,
@@ -119,10 +125,19 @@ def reviews(
                 filter_score_with,
                 filter_device_with,
                 token,
+                timeout=timeout,
             )
-        except Exception:
-            token = None
-            break
+            if next_token is not None and next_token == token:
+                raise GooglePlayScraperException("Google Play repeated a review cursor")
+        except Exception as exc:
+            if not result:
+                raise
+            cursor = _ContinuationToken(
+                token, lang, country, sort, count, filter_score_with, filter_device_with
+            )
+            raise ReviewPageError(result, cursor) from exc
+
+        token = next_token
 
         for review in review_items:
             result.append(
@@ -134,9 +149,6 @@ def reviews(
 
         _fetch_count = count - len(result)
 
-        if isinstance(token, list):
-            token = None
-            break
         if token is None:
             break
 
@@ -157,12 +169,19 @@ def reviews_all(app_id: str, sleep_milliseconds: int = 0, **kwargs) -> list:
     result = []
 
     while True:
-        _result, continuation_token = reviews(
-            app_id,
-            count=MAX_COUNT_EACH_FETCH,
-            continuation_token=continuation_token,
-            **kwargs
-        )
+        try:
+            _result, continuation_token = reviews(
+                app_id,
+                count=MAX_COUNT_EACH_FETCH,
+                continuation_token=continuation_token,
+                **kwargs
+            )
+        except ReviewPageError as exc:
+            raise ReviewPageError(result + exc.reviews, exc.continuation_token) from exc
+        except Exception as exc:
+            if not result:
+                raise
+            raise ReviewPageError(result, continuation_token) from exc
 
         result += _result
 
