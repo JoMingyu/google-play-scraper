@@ -20,6 +20,17 @@ class SearchTests(TestCase):
     def test_empty_and_null_sections(self):
         self.assertEqual(self.run_search([[None] * 24]), [])
 
+    def test_null_promoted_result_keeps_regular_results(self):
+        section = [None] * 24
+        section[22] = [[[[["com.example.first"], None, None, "Example"]]]]
+
+        rows = self.run_search([section])
+
+        self.assertEqual(
+            [(row["appId"], row["title"]) for row in rows],
+            [("com.example.first", "Example")],
+        )
+
     def test_featured_card_after_empty_section(self):
         details = [None] * 42
         details[0] = ["Example"]
