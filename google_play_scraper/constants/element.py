@@ -108,12 +108,12 @@ class ElementSpecs:
         ),
         "free": ElementSpec(5, [1, 2, 57, 0, 0, 0, 0, 1, 0, 0], lambda s: s == 0),
         "currency": ElementSpec(5, [1, 2, 57, 0, 0, 0, 0, 1, 0, 1]),
-        "sale": ElementSpec(4, [0, 2, 0, 0, 0, 14, 0, 0], bool, False),
-        "saleTime": ElementSpec(4, [0, 2, 0, 0, 0, 14, 0, 0]),
+        "sale": ElementSpec(5, [1, 2, 57, 0, 0, 0, 0, 14, 0, 0], bool, False),
+        "saleTime": ElementSpec(5, [1, 2, 57, 0, 0, 0, 0, 14, 0, 0]),
         "originalPrice": ElementSpec(
-            3, [0, 2, 0, 0, 0, 1, 1, 0], lambda price: (price / 1000000) or 0
+            5, [1, 2, 57, 0, 0, 0, 0, 1, 1, 0], lambda price: (price / 1000000) or 0
         ),
-        "saleText": ElementSpec(4, [0, 2, 0, 0, 0, 14, 1]),
+        "saleText": ElementSpec(5, [1, 2, 57, 0, 0, 0, 0, 14, 1]),
         "offersIAP": ElementSpec(5, [1, 2, 19, 0], bool, False),
         "inAppProductPrice": ElementSpec(5, [1, 2, 19, 0]),
         # "size": ElementSpec(8, [0]),

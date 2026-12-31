@@ -59,6 +59,43 @@ class SearchTests(TestCase):
         )
 
 
+class AppTests(TestCase):
+    def run_app(self, offer):
+        details = [None] * 57 + [[[[[offer]]]]]
+        html = (
+            "AF_initDataCallback({key: 'ds:5', data:"
+            + json.dumps([None, [None, None, details]])
+            + ", sideChannel: {}});</script>"
+        )
+        with patch("google_play_scraper.features.app.get", return_value=html):
+            return app("com.example")
+
+    def test_discounted_app_exposes_sale_fields(self):
+        offer = [None] * 15
+        offer[1] = [[1990000, "USD", "$1.99"], [6990000, "USD", "$6.99"]]
+        offer[14] = [[1799020799], "Sale ends in 5 days"]
+
+        result = self.run_app(offer)
+
+        self.assertEqual(result["price"], 1.99)
+        self.assertEqual(result["originalPrice"], 6.99)
+        self.assertIs(result["sale"], True)
+        self.assertEqual(result["saleTime"], 1799020799)
+        self.assertEqual(result["saleText"], "Sale ends in 5 days")
+
+    def test_regular_price_is_not_a_sale(self):
+        offer = [None] * 15
+        offer[1] = [[9990000, "USD", "$9.99"]]
+
+        result = self.run_app(offer)
+
+        self.assertEqual(result["price"], 9.99)
+        self.assertIsNone(result["originalPrice"])
+        self.assertIs(result["sale"], False)
+        self.assertIsNone(result["saleTime"])
+        self.assertIsNone(result["saleText"])
+
+
 class ReviewTests(TestCase):
     @patch("google_play_scraper.features.reviews._fetch_review_items")
     def test_first_page_failure(self, fetch):
