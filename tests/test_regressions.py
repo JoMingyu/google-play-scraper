@@ -80,6 +80,42 @@ class ReviewTests(TestCase):
         self.assertIsNone(end.token)
 
 
+class SparseAppDetailsTests(TestCase):
+    def run_app(self, details):
+        html = (
+            "AF_initDataCallback({key: 'ds:5', data:"
+            + json.dumps([None, [None, None, details]])
+            + ", sideChannel: {}});</script>"
+        )
+        with patch("google_play_scraper.features.app.get", return_value=html):
+            return app("example")
+
+    def test_trailing_fields_in_dict(self):
+        details = [None] * 103 + [
+            {
+                "141": [[["3.4.8"]]],
+                "146": [["Sep 12, 2025", [1757634222, 565000000]]],
+            }
+        ]
+        details[79] = [[["Books & Reference", None, "BOOKS_AND_REFERENCE"]]]
+
+        result = self.run_app(details)
+
+        self.assertEqual(result["version"], "3.4.8")
+        self.assertEqual(result["updated"], 1757634222)
+        self.assertEqual(result["lastUpdatedOn"], "Sep 12, 2025")
+        self.assertEqual(
+            result["categories"],
+            [{"name": "Books & Reference", "id": "BOOKS_AND_REFERENCE"}],
+        )
+
+    def test_missing_version_keeps_fallback(self):
+        for details in ([None] * 140 + [[[None, []]]], [None] * 103 + [{"146": []}]):
+            with self.subTest(length=len(details)):
+                result = self.run_app(details)
+                self.assertEqual(result["version"], "Varies with device")
+
+
 class RequestTimeoutTests(TestCase):
     def test_get_lookups_keep_override_on_fallback(self):
         for endpoint in ("app", "search"):
